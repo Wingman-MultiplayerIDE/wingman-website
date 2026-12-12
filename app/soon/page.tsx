@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function SoonPage() {
   return (
     <PageTransition>
-      <Soon launchDate={process.env.NEXT_PUBLIC_LAUNCH_DATE ?? null} />
+      <Soon launchDate={process.env.NEXT_PUBLIC_LAUNCH_DATE ?? null} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null} />
     </PageTransition>
   );
 }

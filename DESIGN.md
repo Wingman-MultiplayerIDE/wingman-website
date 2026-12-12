@@ -197,7 +197,7 @@ Scale: `--t-mega clamp(4.5rem, 1rem + 15vw, 17rem)` · `--t-xl clamp(2.75rem, 1.
 
 **Photos (owner-approved).** Hero: 18 wave (floyd) · 09 fisheye night (bayer) · Moon (atkinson) · 05 peaks (lines) · 01 infrared tree (noise, rgb). 02: 19 cliff waves. 03: 04 ridge, lower 55%. 04: 11 static TV, and **13 light trails** as the plate revealed after the tear (the new direction). 05: 03 pines. 07: 16 pylon. 08: **12 CRT floral**, rendered as ASCII inside the tab before it resolves into the logo. 09: Pexels paper. 404: Moon. Never used: 08, 10, 14 (14 is banned), 15, 17. Derivatives: `public/photos/<slug>-{640,1280,2560}.{webp,avif}` (the Moon tops out at its native 1400 px, so it has no 2560 file). Credits: none on the site (see §8 Pages).
 
-**Footer CTA: form stub, not wired.** One email field and a "Request early access" button, with client-side validation and a designed thank-you state. It makes no network request and stores nothing. A `TODO` marks where the backend goes.
+**Footer CTA** (superseded): the early footer form is gone; sign-ups happen on /soon (§9 Waitlist).
 
 **Shader-only textures.** 05's ground comes from the infrared photo through the channel-swap shader, not a gradient. 04's scanlines and 07's pixel grid come from shaders, not CSS gradients.
 
@@ -293,7 +293,7 @@ Scale: `--t-mega clamp(4.5rem, 1rem + 15vw, 17rem)` · `--t-xl clamp(2.75rem, 1.
 
 **Logo trace.** `public/brand/logo-trace.svg` (Bone) and `logo-trace-ink.svg` (Ink) were made with potrace from the cream-only mask. They are **not used anywhere until the owner approves** the side-by-side in `.scratch/site/logo-trace-vs-original.png`. Until then, the header shows the original PNG on a small Ink plate on every ground.
 
-**Footer CTA: form stub, not wired.** No network request, no storage. A `TODO(backend)` in `components/sections/Footer.tsx` marks the spot.
+**Footer CTA** (superseded): sign-ups happen on /soon (§9 Waitlist).
 
 **Hover treatments, one per role:**
 
@@ -359,7 +359,7 @@ Owner brief: "Corrective pass 2". It supersedes earlier sections where they disa
 
 **Footer**: a curtain reveal without a fixed layer (scrubbed transform inside a clipped wrapper), ink fields on the stage under a paper veil at 0.86, "chair." cut through the veil with a real SVG mask whose letters follow their HTML twins (StringTune impulse); the mask is rewritten only when a letter moves. Title and logo are sized from the viewport so nothing is ever cut (verified at 360×640 to 1920×1080).
 
-**Pages**: /colophon deleted; no credits page (owner, 11 Dec): one rights note under the footer index says the photos are Unsplash (free to use) and NASA (public domain), the type is free fonts, Wingman claims no rights in them, and gives `site.contact` for take-down or credit requests; /soon (dithered ridge push-in, form stub, countdown only if `NEXT_PUBLIC_LAUNCH_DATE` is set); /plans (four plates, no prices, only the recorded differences). Header CTA "Save a seat" → /soon. Cursor trail removed (owner, 11 Dec).
+**Pages**: /colophon deleted; no credits page (owner, 11 Dec): one rights note under the footer index says the photos are Unsplash (free to use) and NASA (public domain), the type is free fonts, Wingman claims no rights in them, and gives `site.contact` for take-down or credit requests; /soon (dithered ridge push-in, the waitlist form (§9), countdown only if `NEXT_PUBLIC_LAUNCH_DATE` is set); /plans (four plates, no prices, only the recorded differences). Header CTA "Save a seat" → /soon. Cursor trail removed (owner, 11 Dec).
 
 **Measured (production, :4400)**, on 11 Dec 2026 (the evidence files were cleared before the first push):
 - Scroll trace, desktop 1440×900, constant 1400 px/s, tracing on, 5 runs: p95 16.7–16.8 ms, worst frame 33 ms, 0 long tasks. Throttled phone (4× CPU): p50 16.7, p95 50 ms.
@@ -374,4 +374,102 @@ Owner brief: "Corrective pass 2". It supersedes earlier sections where they disa
 - **Footer, restructured.** A ruled top line (name · tagline · ©), "Pull up a chair." centred, the logo centred in a size container (`container-type: size`, so it fills the height that is left and can never overflow), and the links as an even, numbered index on a bottom rule (2 × 2 on phones). The "chair." window and the travelling star's rest are unchanged.
 - **Six things: real photographs.** Each plate draws its photograph on the stage and arrives as offset R/G/B separations that snap into register as the plate reaches the centre of the screen, with a faint breath at rest. The `<img>` underneath is the no-motion / no-WebGL view. Photos: fisheye night, CRT on floral, CRT static, light trails, the Moon, cliff waves.
 - **Plans: three plates** (Free, Pro, Enterprise). Enterprise says "Everything in Pro" and "Talk to us"; nothing invented.
-- **/soon collects sign-ups.** `POST /api/early-access` → `lib/leads.ts`, store chosen by `LEADS_STORE`: `csv` (`.data/early-access.csv`, opens in Excel; local machine only) or `sheet` (Google Sheet via an Apps Script kept out of the repository). Email validation, one row per email, a honeypot, 5 tries per 10 minutes per address, formula-injection guard, and real copy for every outcome (docs/early-access.md). The page lists four pre-register perks; **they are launch promises for the owner to confirm** (`lib/content.ts`, TODO(owner)).
+- **/soon collects sign-ups** into a Google Sheet through a webhook (§9 Waitlist). The page lists four pre-register perks; **they are launch promises for the owner to confirm** (`lib/content.ts`, TODO(owner)).
+
+## 9. Waitlist (/soon sign-ups, 12 Dec 2026)
+
+**Where sign-ups go.** The /soon form posts to `POST /api/waitlist`. The server checks it, then POSTs it as JSON to a **webhook**, `WAITLIST_WEBHOOK_URL`. The default receiver is a Google Apps Script web app that appends one row per email to a Google Sheet, and optionally emails the owner for each new sign-up. It needs no domain and no paid plan. The script is kept out of git, in `ops/waitlist-sheet.gs`.
+
+What the webhook receives:
+
+```json
+{ "secret": "…", "email": "ada@company.com", "team_size": "6-20", "team": "6–20",
+  "build_first": "…", "source": "soon", "submitted_at": "2026-12-12T10:00:00.000Z" }
+```
+
+- The email is trimmed and lowercased.
+- `team_size` is `solo`, `2-5`, `6-20`, `21+` or empty, and `team` is its label.
+- `build_first` is up to 500 characters.
+- The secret also travels in an `X-Waitlist-Secret` header, for receivers that can read headers. Apps Script can't, which is why it is in the body as well.
+
+**What the receiver must answer:**
+- `2xx` with JSON `{"ok": true}` means saved.
+- `{"ok": true, "already": true}` means the email was already on the list.
+- `{"ok": false, "error": "bad_email"}` shows the email error.
+- Anything else counts as a failure, including `bad_secret` and a 200 HTML page such as Google's sign-in page. The visitor sees the error state and the cause is logged. A sign-up is only reported as saved when the receiver says it saved it.
+
+Any receiver that answers this way works. **n8n**, for example: a Webhook node (POST, Header Auth on `X-Waitlist-Secret`), then a Google Sheets "Append or update row" node keyed on Email, then a Respond to Webhook node returning `{"ok": true}`. Use the n8n workflow's production URL.
+
+The launch email must go out through a tool that adds an unsubscribe link, to keep the page's "One click to leave the list" promise.
+
+- `lib/waitlist/schema.ts`: the one schema, shared by the form and the server.
+- `lib/waitlist/server.ts`: the route logic. It uses only `fetch` and Web APIs: no `fs`, no Node-only modules and no state kept between requests. If the site moves to Cloudflare Workers (`@opennextjs/cloudflare`), this code runs as it is.
+- `app/api/waitlist/route.ts`: a thin wrapper around the route logic.
+- `app/api/early-access/route.ts`: a temporary bridge for tabs opened before this release, which still post to the old path. It uses the same checks and the same store. **Delete it, and its `handleLegacyEarlyAccess`, one week after this release is live.**
+- `app/soon/[state]/page.tsx`: with JavaScript off, the form posts natively and the server answers with a 303 redirect to `/soon/joined`, `/soon/already`, `/soon/invalid`, `/soon/slow-down` or `/soon/error`. Each is a prerendered page that is not indexed.
+
+**Answers.** JSON in, JSON out.
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{status:"joined"}` | a new sign-up |
+| 200 | `{status:"already"}` | the receiver said the email is already on the list |
+| 400 | `{status:"invalid", field}` | a field failed validation |
+| 429 | `{status:"slow_down"}` | rate-limited, by the firewall rule below or by the receiver twice in a row |
+| 500 | `{status:"error"}` | missing env var, receiver failure or a timeout |
+
+Other refusals:
+- any method other than POST: 405
+- a content type other than JSON (or a form post): 415
+- a body over 4 KB: 413
+
+Every failure is logged with the prefix `[waitlist]` and the plain cause, for example `[waitlist] WAITLIST_WEBHOOK_URL is not set; this sign-up was NOT saved`. Search the Vercel logs for `[waitlist]`. Each call to the webhook or to Turnstile times out after 10 s, because Apps Script can take a few seconds on a cold start.
+
+**Bot checks:**
+- **Honeypot:** the `website` field, off-screen, hidden from screen readers and out of the tab order.
+- **Timing:** a submit under 2 s after the form appeared counts as a bot. The browser holds back a person who is that fast instead of dropping them.
+- **Firewall rate limit:** see setup step 4.
+- **Turnstile:** optional.
+
+A bot gets the normal "joined" answer, and nothing is stored.
+
+**Env vars.** All are listed in `.env.example`. None of them is ever committed.
+
+| Variable | Secret? | Notes |
+|---|---|---|
+| `WAITLIST_WEBHOOK_URL` | treat as secret, server only | the Apps Script web app URL ending in `/exec`; must be `https://` |
+| `WAITLIST_WEBHOOK_SECRET` | yes, server only | must equal the script's `SECRET` property; never prefix it with `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | no, public by design | optional; set both Turnstile variables or neither |
+| `TURNSTILE_SECRET_KEY` | yes, server only | optional |
+
+### Setup
+
+1. **Sheet.** Create a Google Sheet, for example "Wingman waitlist". The script adds a **Sign-ups** tab with the header row on the first sign-up.
+2. **Script.** In the Sheet, open **Extensions → Apps Script**. Replace `Code.gs` with `ops/waitlist-sheet.gs` and save. In **Project Settings → Script properties**, add:
+   - `SECRET`: a long random string, for example from `openssl rand -hex 32`.
+   - `NOTIFY_EMAIL` (optional): an address that gets one email per new sign-up.
+3. **Deploy.** Choose **Deploy → New deployment → Web app**, with **Execute as: Me** and **Who has access: Anyone**. Authorise it, then copy the **Web app URL** (it ends in `/exec`). Opening that URL in a browser should show `"The Wingman waitlist receiver is running."`. After any later edit to the script, go to **Deploy → Manage deployments → Edit → Version: New version**, so the same URL serves the new code.
+4. **Rate limit.** In Vercel, go to **Project → Firewall → Configure → New rule**:
+   - Name: `waitlist rate limit`
+   - If: Request Path **starts with** `/api/` (this covers `/api/waitlist` and the temporary `/api/early-access`)
+   - Then: **Rate Limit**, fixed window, **10 minutes**, **10 requests**, key **IP**, action **429**
+   - Save and publish.
+
+   The free plan allows one rate-limit rule per project. I recommend 10 rather than 5 because a whole team behind one office IP may sign up together. The form shows "Too many tries. Give it a few minutes." on a 429.
+5. **Vercel env vars.** In **Project → Settings → Environment Variables**:
+   - **Production:** `WAITLIST_WEBHOOK_URL` and `WAITLIST_WEBHOOK_SECRET`. Mark both **Sensitive**.
+   - **Preview:** point these at a second Sheet with its own deployment and secret, or leave them unset. Unset, preview forms show the error state and log `[waitlist] WAITLIST_WEBHOOK_URL is not set`. Never point Preview at the production Sheet.
+   - Redeploy after adding them: env vars apply to new deployments only.
+6. **Turnstile (optional).** In Cloudflare, go to **Turnstile → Add widget**:
+   - mode **Managed**
+   - hostnames: the production domain, plus `vercel.app` if previews should work
+
+   Put the site key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret key in `TURNSTILE_SECRET_KEY`, for Production. For Preview, use Cloudflare's test keys: site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
+
+   The widget stays invisible unless Cloudflare needs a click. **Trade-off:** a person whose browser blocks challenges.cloudflare.com can't sign up while Turnstile is on, and neither can someone with JavaScript off. Keep it off unless bots get through the honeypot and the rate limit.
+
+**Reading and exporting sign-ups.** Open the Sheet. To export, use **File → Download → Comma-separated values**.
+
+**Tests.** Run `npm test` (vitest):
+- `tests/waitlist-schema.test.ts` covers the shared schema.
+- `tests/waitlist-route.test.ts` covers the route, with the webhook and Turnstile mocked at `fetch`.

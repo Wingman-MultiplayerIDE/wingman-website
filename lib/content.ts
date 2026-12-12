@@ -201,13 +201,17 @@ export const soon = {
   consent: 'We’ll only email you about Wingman’s launch. One click to leave the list.',
   thanks: 'Your seat is held.',
   thanksBody: 'We’ll write to you when the room opens.',
+  /** the one extra line on the thank-you state when the email was already on the list */
   already: 'You’re already on the list.',
-  alreadyBody: 'Your seat is held. We’ll write to you when the room opens.',
-  errors: {
-    invalid_email: 'Enter an email address like name@company.com.',
-    rate_limited: 'Too many tries from here. Wait a few minutes, then try again.',
-    failed: 'We couldn’t save your seat just now. Please try again in a minute.',
+  /** shown under the field it is about */
+  fieldErrors: {
+    email: 'Enter an email address like name@company.com.',
+    team_size: 'Choose one of the team sizes.',
+    build_first: 'Keep this under 500 characters.',
   },
+  slowDown: 'Too many tries. Give it a few minutes.',
+  /** "…Try again, or [email us]." The link goes to site.contact. */
+  failed: { before: 'That didn’t go through. Try again, or ', link: 'email us', after: '.' },
   alt: 'Aerial photograph of a mountain ridge, autumn forest rolling under a snow-dusted summit.',
 };
 

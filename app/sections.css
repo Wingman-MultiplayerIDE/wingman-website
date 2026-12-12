@@ -950,9 +950,20 @@ select.soon__input option { color: var(--c-ink); background: var(--c-bone); }
 }
 .soon__submit[disabled] { cursor: progress; opacity: 0.8; }
 .soon__error { min-height: 1.3em; margin: 0; font-size: 14px; color: var(--apricot); }
+.soon__error:focus { outline: none; }
+.soon__error a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+/* a message under the field it is about; takes no room until there is something to say */
+.soon__field-err { margin: 6px 0 0; font-size: 14px; line-height: 1.3; color: var(--apricot); }
+.soon__form > .soon__field-err { margin-top: -4px; }
+.soon__field-err:empty { display: none; }
+/* Turnstile: invisible unless Cloudflare asks for a click; no room until then */
+.soon__ts:empty { display: none; }
 .soon__consent { margin: 0; font-size: 13px; opacity: 0.75; max-width: 52ch; }
 .soon__thanks { grid-column: 1 / span 8; }
 .soon__thanks:focus { outline: none; }
+.soon__thanks-note { margin: 0 0 10px; font: 500 13px/1.3 var(--f-mono); letter-spacing: 0.02em; }
+@keyframes soon-in { from { opacity: 0; translate: 0 10px; } }
+html.motion .soon__thanks--in { animation: soon-in 480ms var(--register) both; }
 .soon__thanks-h { margin: 0 0 8px; font-family: var(--f-serif); font-style: italic; font-size: var(--t-xl); line-height: 1; color: var(--apricot); }
 .soon__thanks p:last-child { margin: 0; font-size: var(--t-m); }
 @media (max-width: 899px) {

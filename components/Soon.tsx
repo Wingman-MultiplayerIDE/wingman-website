@@ -1,14 +1,17 @@
 'use client';
 // /soon · the launch page, cinematic and nearly wordless: one landscape photograph (printed, like
 // the hero: a fine dither on the HeroStage) with a slow scroll- and pointer-driven push-in, light
-// grain, the star, the headline set huge, one line of sub-copy, the email form stub, then the
-// pre-register perks, and the sign-up form, which posts to /api/early-access (docs/early-access.md).
+// grain, the star, the headline set huge, one line of sub-copy, the pre-register perks, and the
+// waitlist form. The form posts to /api/waitlist (DESIGN.md, Waitlist); with JavaScript off it posts
+// natively and the server answers with a 303 to /soon/<state>, which draws this page in that state.
 // The countdown shows only when NEXT_PUBLIC_LAUNCH_DATE is set: a date is never invented here.
 import { useEffect, useId, useRef, useState } from 'react';
+import { MIN_FILL_MS, TEAM_SIZES, waitlistFields, type WaitlistField, type WaitlistResponse } from '@/lib/waitlist/schema';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 import { bootEngine } from '@/lib/engine/boot';
 import { prefersReducedMotion } from '@/lib/engine/clock';
 import { useStageView } from '@/lib/engine/use-stage-view';
-import { photoSrc, soon as c } from '@/lib/content';
+import { photoSrc, site, soon as c } from '@/lib/content';
 
 const fragment = /* glsl */ `
 uniform sampler2D uTex, tNoise; uniform vec2 uTexSize;
@@ -34,9 +37,11 @@ void main() {
   fragColor = vec4(col, 1.0) * uAlpha;
 }`;
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const TEAM_SIZES = ['Just me', '2–5', '6–20', '21+'] as const;
-type State = 'idle' | 'sending' | 'done' | 'already' | keyof typeof c.errors;
+/** What the form is showing. `invalid` always comes with the field it is about. */
+export type SoonPhase = 'idle' | 'sending' | 'joined' | 'already' | 'invalid' | 'slow_down' | 'error';
+const FIELDS: WaitlistField[] = ['email', 'team_size', 'build_first'];
+const isField = (f: unknown): f is WaitlistField => FIELDS.includes(f as WaitlistField);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function Countdown({ to }: { to: number }) {
   const [now, setNow] = useState<number | null>(null);
@@ -66,20 +71,57 @@ function Countdown({ to }: { to: number }) {
   );
 }
 
-export function Soon({ launchDate }: { launchDate: string | null }) {
+export function Soon({
+  launchDate,
+  turnstileSiteKey = null,
+  initial = 'idle',
+  initialField = null,
+}: {
+  launchDate: string | null;
+  /** NEXT_PUBLIC_TURNSTILE_SITE_KEY; null = no bot check widget */
+  turnstileSiteKey?: string | null;
+  /** /soon/<state> pages (the no-JavaScript answers) draw the page in that state */
+  initial?: SoonPhase;
+  initialField?: WaitlistField | null;
+}) {
   const id = useId();
   const section = useRef<HTMLElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const teamRef = useRef<HTMLSelectElement>(null);
+  const firstRef = useRef<HTMLInputElement>(null);
   const thanks = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<State>('idle');
-  const busy = state === 'sending';
-  // the confirmation replaces the (taller) form: bring it into view and give it focus
+  const message = useRef<HTMLParagraphElement>(null);
+  const turnstile = useRef<TurnstileHandle>(null);
+  const sending = useRef(false); // blocks a second submit before React has re-rendered
+  const [phase, setPhase] = useState<SoonPhase>(initial);
+  const [field, setField] = useState<WaitlistField | null>(initial === 'invalid' ? (initialField ?? 'email') : null);
+  // when the form appeared: set on the client only, so the server-rendered HTML stays the same
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  // focus moves (and the thank-you fades in) only after the visitor submitted here
+  const [acted, setActed] = useState(false);
+  const busy = phase === 'sending';
+  const done = phase === 'joined' || phase === 'already';
+
   useEffect(() => {
-    if (state !== 'done' && state !== 'already') return;
-    thanks.current?.focus({ preventScroll: true });
-    thanks.current?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  }, [state]);
-  const error = state in c.errors ? c.errors[state as keyof typeof c.errors] : '';
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStartedAt(Date.now());
+  }, []);
+
+  // after a submit, focus goes where the answer is: the thank-you, the field to fix, or the message
+  useEffect(() => {
+    if (!acted) return;
+    const smooth = prefersReducedMotion() ? 'auto' : 'smooth';
+    if (done) {
+      thanks.current?.focus({ preventScroll: true });
+      thanks.current?.scrollIntoView({ block: 'center', behavior: smooth });
+    } else if (phase === 'invalid' && field) {
+      ({ email: emailRef, team_size: teamRef, build_first: firstRef })[field].current?.focus();
+    } else if (phase === 'slow_down' || phase === 'error') {
+      message.current?.focus({ preventScroll: true });
+      message.current?.scrollIntoView({ block: 'nearest', behavior: smooth });
+    }
+  }, [phase, field, done, acted]);
+
   const to = launchDate ? Date.parse(launchDate) : NaN;
 
   useEffect(() => bootEngine(), []);
@@ -98,30 +140,69 @@ export function Soon({ launchDate }: { launchDate: string | null }) {
     },
   });
 
+  const show = (next: SoonPhase, f: WaitlistField | null = null) => {
+    setActed(true);
+    setField(f);
+    setPhase(next);
+  };
+
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy) return;
+    if (sending.current) return;
     const form = new FormData(e.currentTarget);
-    const email = String(form.get('email') ?? '').trim();
-    if (!EMAIL.test(email)) {
-      setState('invalid_email');
-      input.current?.focus();
+    const raw = { email: form.get('email'), team_size: form.get('team_size'), build_first: form.get('build_first') };
+    const parsed = waitlistFields.safeParse(raw);
+    if (!parsed.success) {
+      const f = parsed.error.issues[0]?.path[0];
+      show('invalid', isField(f) ? f : 'email');
       return;
     }
-    setState('sending');
+    sending.current = true;
+    show('sending');
+    let next: SoonPhase = 'error';
+    let nextField: WaitlistField | null = null;
     try {
-      const res = await fetch('/api/early-access', {
+      // a person who fills the form in under MIN_FILL_MS (autofill + Enter) is held back, not dropped
+      const started = startedAt ?? Date.now();
+      const wait = started + MIN_FILL_MS - Date.now();
+      if (wait > 0) await sleep(wait + 50);
+      const token = turnstileSiteKey ? await turnstile.current?.token() : null;
+      const res = await fetch('/api/waitlist', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, team: form.get('team'), first: form.get('first'), website: form.get('website'), source: 'soon' }),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          ...parsed.data,
+          website: form.get('website') ?? '',
+          form_started_at: started,
+          form_submitted_at: Date.now(),
+          ...(token ? { turnstile_token: token } : {}),
+        }),
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; already?: boolean; code?: string };
-      if (data.ok) setState(data.already ? 'already' : 'done');
-      else setState(data.code === 'invalid_email' || data.code === 'rate_limited' ? data.code : 'failed');
+      // a 429 can come from the host's firewall too, with a body that is not ours
+      const data = (await res.json().catch(() => null)) as WaitlistResponse | null;
+      if (res.status === 429) next = 'slow_down';
+      else if (res.ok && (data?.status === 'joined' || data?.status === 'already')) next = data.status;
+      else if (data?.status === 'invalid' && isField(data.field)) {
+        next = 'invalid';
+        nextField = data.field;
+      }
     } catch {
-      setState('failed');
+      next = 'error';
     }
+    sending.current = false;
+    // a Turnstile token works once: get a fresh one for the next try
+    if (next !== 'joined' && next !== 'already') turnstile.current?.reset();
+    show(next, nextField);
   };
+
+  // typing again clears what the last answer said, never what was typed
+  const onInput = () => {
+    if (phase === 'invalid' || phase === 'slow_down' || phase === 'error') show('idle');
+  };
+
+  const errId = (f: WaitlistField) => `${id}-${f}-err`;
+  const fieldError = (f: WaitlistField) => (phase === 'invalid' && field === f ? c.fieldErrors[f] : '');
+  const invalid = (f: WaitlistField) => phase === 'invalid' && field === f;
 
   return (
     <section ref={section} className="soon" data-sec data-palette="soon" aria-labelledby="soon-title">
@@ -134,10 +215,11 @@ export function Soon({ launchDate }: { launchDate: string | null }) {
           <span>The room</span> <span>opens soon.</span>
         </h1>
         <div className="soon__side" data-depth="sub">
-          {state === 'done' || state === 'already' ? (
-            <div ref={thanks} className="soon__thanks" role="status" tabIndex={-1}>
-              <p className="soon__thanks-h">{state === 'done' ? c.thanks : c.already}</p>
-              <p>{state === 'done' ? c.thanksBody : c.alreadyBody}</p>
+          {done ? (
+            <div ref={thanks} className={`soon__thanks${acted ? ' soon__thanks--in' : ''}`} role="status" tabIndex={-1}>
+              <p className="soon__thanks-h">{c.thanks}</p>
+              {phase === 'already' && <p className="soon__thanks-note">{c.already}</p>}
+              <p>{c.thanksBody}</p>
             </div>
           ) : (
             <>
@@ -150,12 +232,20 @@ export function Soon({ launchDate }: { launchDate: string | null }) {
                   ))}
                 </ul>
               </div>
-              <form className="soon__form" noValidate onSubmit={onSubmit} aria-describedby={error ? `${id}-err` : `${id}-consent`}>
+              <form
+                className="soon__form"
+                method="post"
+                action="/api/waitlist"
+                noValidate
+                onSubmit={onSubmit}
+                onInput={onInput}
+                aria-describedby={`${id}-consent`}
+              >
                 <label htmlFor={`${id}-email`} className="soon__label">
                   {c.emailLabel}
                 </label>
                 <input
-                  ref={input}
+                  ref={emailRef}
                   id={`${id}-email`}
                   className="soon__input"
                   name="email"
@@ -163,42 +253,79 @@ export function Soon({ launchDate }: { launchDate: string | null }) {
                   inputMode="email"
                   autoComplete="email"
                   placeholder="name@company.com"
+                  maxLength={254}
                   required
-                  aria-invalid={state === 'invalid_email'}
-                  onInput={() => error && setState('idle')}
+                  aria-invalid={invalid('email')}
+                  aria-describedby={errId('email')}
                 />
+                <p id={errId('email')} className="soon__field-err" aria-live="polite">
+                  {fieldError('email')}
+                </p>
                 <div className="soon__pair">
                   <div>
                     <label htmlFor={`${id}-team`} className="soon__label">
                       {c.teamLabel}
                     </label>
-                    <select id={`${id}-team`} name="team" className="soon__input" defaultValue="">
+                    <select
+                      ref={teamRef}
+                      id={`${id}-team`}
+                      name="team_size"
+                      className="soon__input"
+                      defaultValue=""
+                      aria-invalid={invalid('team_size')}
+                      aria-describedby={errId('team_size')}
+                    >
                       <option value="">{c.teamAny}</option>
                       {TEAM_SIZES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
+                        <option key={t.value} value={t.value}>
+                          {t.label}
                         </option>
                       ))}
                     </select>
+                    <p id={errId('team_size')} className="soon__field-err" aria-live="polite">
+                      {fieldError('team_size')}
+                    </p>
                   </div>
                   <div>
                     <label htmlFor={`${id}-first`} className="soon__label">
                       {c.firstLabel}
                     </label>
-                    <input id={`${id}-first`} name="first" className="soon__input" type="text" maxLength={280} placeholder={c.firstPlaceholder} />
+                    <input
+                      ref={firstRef}
+                      id={`${id}-first`}
+                      name="build_first"
+                      className="soon__input"
+                      type="text"
+                      maxLength={500}
+                      placeholder={c.firstPlaceholder}
+                      aria-invalid={invalid('build_first')}
+                      aria-describedby={errId('build_first')}
+                    />
+                    <p id={errId('build_first')} className="soon__field-err" aria-live="polite">
+                      {fieldError('build_first')}
+                    </p>
                   </div>
                 </div>
-                {/* for bots only: people never see or fill this field */}
+                {/* for bots only: off-screen, out of the tab order and hidden from assistive tech */}
                 <div className="soon__hp" aria-hidden="true">
                   <label htmlFor={`${id}-website`}>Website</label>
                   <input id={`${id}-website`} name="website" type="text" tabIndex={-1} autoComplete="off" />
                 </div>
+                <input type="hidden" name="form_started_at" value={startedAt ?? ''} readOnly />
+                {turnstileSiteKey && <Turnstile ref={turnstile} siteKey={turnstileSiteKey} />}
                 <button type="submit" className="btn soon__submit" disabled={busy} aria-busy={busy}>
                   <span className="btn__plate" aria-hidden="true" />
                   <span className="btn__label">{busy ? c.sending : c.submit}</span>
                 </button>
-                <p id={`${id}-err`} className="soon__error" aria-live="polite">
-                  {error}
+                <p ref={message} id={`${id}-msg`} className="soon__error" aria-live="polite" tabIndex={-1}>
+                  {phase === 'slow_down' && c.slowDown}
+                  {phase === 'error' && (
+                    <>
+                      {c.failed.before}
+                      <a href={`mailto:${site.contact}`}>{c.failed.link}</a>
+                      {c.failed.after}
+                    </>
+                  )}
                 </p>
                 <p id={`${id}-consent`} className="soon__consent">
                   {c.consent}
