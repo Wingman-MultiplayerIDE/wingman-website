@@ -1,50 +1,41 @@
-# Wingman: pre-launch site
+<p align="center">
+  <img src="public/og.png" alt="Wingman: Same room. Same run." width="100%" />
+</p>
 
-The marketing site for Wingman, the multiplayer agentic IDE: one continuous scroll in the "Overprint" style, a launch page that collects sign-ups, and a plans page. It shares no code with the product.
+<h1 align="center">Wingman</h1>
 
-Next.js 16 (App Router) · React 19 · GSAP + Lenis · OGL (WebGL) · Tailwind 4 for the reset only.
+<p align="center"><strong>Nobody ships alone.</strong></p>
 
-## Run it
+<p align="center"><em>The multiplayer agentic IDE. Launching soon.</em></p>
 
-```bash
-npm install
-cp .env.example .env.local   # then pick a sign-up store, see below
-npm run dev                  # http://localhost:3000
-```
+---
 
-Judge motion and smoothness on a production build, not the dev server:
+This repository holds the official website for **Wingman**, the page that introduces the product to the world before launch.
 
-```bash
-npm run build && npm start   # http://localhost:3000
-```
+## What Wingman is
 
-## Sign-ups (`/soon`)
+Wingman is an AI coding environment built for teams from the first line. Your team and an AI agent work live in one session. Everyone reads the same plan, steers the same run, and picks up where anyone left off.
 
-The form posts to `/api/early-access`. Where sign-ups go is set by `LEADS_STORE`:
-
-- `csv`: rows are added to `.data/early-access.csv`, which opens in Excel. Only for a machine you run yourself.
-- `sheet`: rows are added to a Google Sheet through a small Apps Script web app. Use this once deployed.
-
-Setup and every message a visitor can see: [docs/early-access.md](docs/early-access.md). `.data/` holds people's emails and is never committed.
-
-## Environment
-
-All variables are listed in [.env.example](.env.example). `NEXT_PUBLIC_LAUNCH_DATE` (optional) shows a countdown on `/soon`; leave it empty and no date is shown.
-
-## Where things are
+Other AI coding tools are built for one person at a keyboard. Wingman is built for the room.
 
 | | |
 |---|---|
-| `app/` | pages (`/`, `/soon`, `/plans`, 404), the sign-up API, global and section styles |
-| `components/` | the shell (stage canvas, travelling star), header, loader, hero, sections, footer |
-| `lib/engine/` | the scroll and render engine: one clock, the WebGL stage, ground colours, depth, prewarm |
-| `lib/content.ts` | all site copy |
-| `lib/leads.ts` | sign-up storage |
-| `DESIGN.md` | the design record and every decision behind it |
+| **Everyone sees the same frame.** | The agent's plan, every file diff and the terminal update for every person in the session as they happen. |
+| **Change course without starting over.** | Anyone with permission can redirect the agent while it's running. It keeps its place and carries on in the new direction. |
+| **Leave mid-thought. Someone else finishes the sentence.** | The session lives on the server, so the next person picks it up with its full history. |
+| **Feel who's in the room.** | See who's here and what they're looking at. |
+| **Every run has a ceiling.** | Each session has turn and token limits. When a loop runs away, it stops where everyone can see it. |
+| **Opens in a tab. That's the install.** | Wingman runs in the browser. There's nothing to download. |
 
-## Before launch
+## Launching soon
 
-- Set the production domain in `lib/content.ts` (`site.url`).
-- Set up the Google Sheet store (docs/early-access.md) and its environment variables on the host.
-- Confirm the four pre-register perks in `lib/content.ts` (they are promises to customers).
-- Set `site.contact` in `lib/content.ts` to a real inbox: the footer's rights note links to it.
+Wingman is in private build, and the room opens soon. Leave your email on the site and we'll hold your seat.
+
+**Pull up a chair.**
+
+---
+
+<p align="center">
+  <sub>© 2026 Wingman. All rights reserved.<br/>
+  This is proprietary software. It is not open source, and no licence to use, copy, modify or distribute any part of it is granted.</sub>
+</p>
