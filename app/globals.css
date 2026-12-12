@@ -1,0 +1,554 @@
+@import "tailwindcss";
+
+/* ───────────────────────── OVERPRINT tokens (DESIGN.md §2) ───────────────────────── */
+:root {
+  /* fixed inks */
+  --c-ink: #121113;
+  --c-graphite: #312f2d;
+  --c-bone: #f6e3d5;
+  --c-paper: #f9e2c3;
+  --oxblood: #7d302f;
+  --vermilion: #bf4735;
+  --cobalt: #303b92;
+  --lilac: #7e7bb5;
+  --apricot: #e38a5f;
+  --mauve: #6d5b69;
+  /* riso spot inks (stencil.wiki) */
+  --r-pink: #ff48b0;
+  --r-yellow: #ffe800;
+  --r-teal: #00838a;
+  --r-federal: #3d5588;
+  --r-orange: #ff6c2f;
+  --r-blue: #0078bf;
+
+  /* THE GROUND: one colour behind everything. Sections never paint their own background; the
+     shell tweens these three between section palettes over each boundary (lib/engine/palette.ts).
+     --ink is always Ink or Bone: Ink on light, Bone on dark. */
+  --ground: #121113;
+  --ink: #f6e3d5;
+  --accent: #bf4735;
+
+  --f-text: var(--font-switzer), ui-sans-serif, system-ui, sans-serif;
+  --f-serif: var(--font-boska), Georgia, serif;
+  --f-cond: var(--font-bigshoulders), "Arial Narrow", sans-serif;
+  --f-wide: var(--font-unbounded), ui-sans-serif, sans-serif;
+  --f-pixel: var(--font-silkscreen), ui-monospace, monospace;
+  --f-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --t-mega: clamp(4.5rem, 1rem + 14.5vw, 17rem);
+  --t-xl: clamp(2.75rem, 1.4rem + 5vw, 6.5rem);
+  --t-l: clamp(1.75rem, 1.3rem + 2vw, 3rem);
+  --t-m: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
+  --t-body: clamp(1rem, 0.95rem + 0.2vw, 1.125rem);
+  --t-s: 0.875rem;
+  --t-xs: 0.75rem;
+
+  --gutter: clamp(16px, 2vw, 32px);
+  --register: cubic-bezier(0.16, 1, 0.3, 1);
+  --z-star: 45;
+  --z-header: 50;
+  --z-loader: 100;
+  color-scheme: dark;
+}
+
+/* ───────────────────────── base ───────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--ground);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--c-graphite) var(--c-ink);
+}
+body {
+  margin: 0;
+  font-family: var(--f-text);
+  font-size: var(--t-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+img {
+  height: auto;
+}
+::selection {
+  background: var(--vermilion);
+  color: var(--c-bone);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skip-link {
+  position: fixed;
+  left: var(--gutter);
+  top: 8px;
+  z-index: 200;
+  padding: 10px 14px;
+  background: var(--c-bone);
+  color: var(--c-ink);
+  font: 600 var(--t-s) / 1 var(--f-text);
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+/* No z-index here on purpose: the page must not be an isolated group, so flat inks in a section
+   can overprint (multiply) the stage's prints underneath. */
+#main {
+  position: relative;
+}
+#main:focus {
+  outline: none;
+}
+.pin-wrap {
+  position: relative;
+}
+
+/* ───────────────────────── shell: the stage and the star ───────────────────────── */
+/* The persistent WebGL canvas: on the ground, under the page. 100lvh so phones never resize it. */
+.stage {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100lvh;
+  z-index: 0;
+  pointer-events: none;
+}
+.stage canvas {
+  display: block;
+}
+/* The through-line: the logo's four-point star, one fixed element that travels the page. */
+.star {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 45.6px;
+  height: 64px;
+  z-index: var(--z-star);
+  pointer-events: none;
+  color: var(--accent);
+  opacity: 0;
+  will-change: transform;
+  transition: opacity 500ms ease 250ms;
+}
+html.star-live .star {
+  opacity: 1;
+}
+.star svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.star__ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150px;
+  height: 150px;
+  margin: -75px;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+  opacity: calc(var(--ring, 0) * 0.9);
+}
+
+/* GPU text warm-up (components/GpuWarm.tsx): a 24 px box at 1% opacity above the loader, so it
+   is really rasterised (occluded or fully transparent content is skipped), for a moment only */
+.gpu-warm {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  z-index: 120;
+  opacity: 0.01;
+  pointer-events: none;
+  contain: strict;
+}
+.gpu-warm > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  line-height: 1;
+}
+.gpu-warm svg { width: 24px; height: 24px; }
+
+/* ───────────────────────── button: one treatment, in the motion verb ─────────────────────────
+   A solid plate in the section's ink. On hover a second plate in the accent prints over it:
+   it arrives off-register and snaps into place. */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 20px;
+  background: var(--ink);
+  color: var(--ground);
+  font: 600 15px / 1 var(--f-text);
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  isolation: isolate;
+  overflow: hidden;
+}
+.btn__plate {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--accent);
+  opacity: 0;
+  translate: -9px 6px;
+  transition: opacity 120ms linear, translate 460ms var(--register);
+}
+.btn__label {
+  position: relative;
+}
+@media (hover: hover) {
+  .btn:hover .btn__plate {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+.btn:focus-visible .btn__plate {
+  opacity: 1;
+  translate: 0 0;
+}
+.btn:active {
+  translate: 0 1px;
+}
+
+/* ───────────────────────── masthead ───────────────────────── */
+.masthead {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: var(--z-header);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--gutter) * 0.75) var(--gutter);
+  pointer-events: none;
+  view-transition-name: masthead; /* persists across route changes */
+  transition: translate 420ms var(--register);
+}
+.masthead.is-away {
+  translate: 0 -130%;
+}
+.masthead > * {
+  pointer-events: auto;
+}
+/* the logo: a clean vector in currentColor, no plate; it follows the ground through --ink */
+.masthead__home {
+  display: block;
+  width: clamp(150px, 13vw, 210px);
+  color: var(--ink);
+}
+.masthead__home svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.masthead__cta {
+  padding: 11px 16px;
+  font-size: var(--t-s);
+  font-weight: 500;
+}
+/* the logo link answers in the motion verb: its plates slip and re-register */
+@media (hover: hover) {
+  html.motion .masthead__home:hover svg,
+  html.motion .masthead__home:focus-visible svg {
+    animation: reg-img 560ms var(--register) both;
+  }
+}
+@keyframes reg-img {
+  0% { filter: none; translate: 0 0; }
+  25% { filter: drop-shadow(-5px 2px 0 rgb(191 71 53 / 0.9)) drop-shadow(5px -2px 0 rgb(0 120 191 / 0.9)); translate: 1px 0; }
+  100% { filter: drop-shadow(0 0 0 rgb(191 71 53 / 0)) drop-shadow(0 0 0 rgb(0 120 191 / 0)); translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .masthead,
+  .btn__plate {
+    transition: none;
+  }
+}
+
+/* ───────────────────────── 00 · the press (loader) ───────────────────────── */
+#loader.press {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-loader);
+  background: var(--c-ink);
+  color: var(--c-bone);
+  display: none;
+  overflow: hidden;
+}
+html.js:not(.no-loader) #loader.press {
+  display: block;
+}
+/* Fail-safe for the 12 s wall-clock cap, anchored to navigation start by the head script (it adds
+   .press-capped at 12 s). It only matters if JS never takes over the loader; otherwise the JS exit
+   owns it: it leaves when the site is ready (≥ 2.5 s), and at the cap at the latest. */
+html.js:not(.no-loader):not(.press-js) #loader.press {
+  animation: press-cap 250ms linear 11750ms forwards;
+}
+@keyframes press-cap {
+  to { opacity: 0; visibility: hidden; }
+}
+html.press-capped:not(.press-js) #loader.press {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: opacity 250ms linear, visibility 0s linear 250ms;
+}
+.press__defs,
+.hero__defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.press__wall {
+  position: absolute;
+  inset: 0;
+}
+.press__wall .drift-wall__plane {
+  cursor: default;
+}
+.press__mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(48vw, 600px);
+  translate: -50% -52%;
+  pointer-events: none;
+  color: var(--c-bone);
+}
+.press__mark svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+/* The counter: clear of the corner (and of any notch), digits in full-height cells so nothing
+   is clipped. Each wheel holds ten cells and moves by tenths of its own height. */
+.press__count {
+  position: absolute;
+  left: max(clamp(28px, 3.4vw, 56px), env(safe-area-inset-left));
+  bottom: max(clamp(28px, 3.4vw, 56px), env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  font: 500 clamp(1.75rem, 1.2rem + 1.8vw, 2.75rem) / 1.25 var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--c-bone);
+  pointer-events: none;
+}
+.press__digit {
+  display: inline-block;
+  height: 1.25em;
+  overflow: hidden;
+}
+.press__wheel {
+  display: flex;
+  flex-direction: column;
+}
+.press__wheel > span {
+  display: block;
+  height: 1.25em;
+  line-height: 1.25;
+}
+.press__pct {
+  margin-left: 0.14em;
+  font-size: 0.5em;
+  line-height: 2;
+  color: color-mix(in srgb, var(--c-bone) 70%, transparent);
+}
+.press__proxy {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+  opacity: 0;
+  background: #fff;
+  isolation: isolate;
+  overflow: hidden;
+  z-index: 2;
+}
+.press__proxy img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+
+/* ───────────────────────── 01 · hero ───────────────────────── */
+.hero {
+  position: relative;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden;
+  /* the moving edge between two prints, in px from the top; the two copies of the type are
+     clipped along it. Off screen by default: only the first copy shows. */
+  --edge: 300vh;
+  --ta: var(--c-bone);
+  --tb: var(--c-bone);
+}
+/* The first print, pre-rendered: under the loader, and the whole hero without motion or WebGL.
+   Once the stage holds the first photo it takes over (the canvas is under the page). */
+.hero__still,
+.hero__still img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.hero__scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 66%;
+  pointer-events: none;
+  background: linear-gradient(to top, color-mix(in srgb, var(--c-ink) 94%, transparent) 0%, color-mix(in srgb, var(--c-ink) 78%, transparent) 38%, transparent 100%);
+}
+html.hero-live .hero__still,
+html.hero-live .hero__scrim {
+  visibility: hidden;
+}
+/* the Flip proxy: an empty box the last print's rectangle is read from during the handoff */
+.hero__flip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+  pointer-events: none;
+}
+.hero__copy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--gutter);
+  align-content: end;
+  padding: var(--gutter);
+  padding-bottom: calc(var(--gutter) * 1.25);
+  pointer-events: none;
+}
+.hero__copy--a {
+  color: var(--ta);
+  clip-path: inset(-100vh -10vw calc(100% - var(--edge)) -10vw);
+}
+.hero__copy--b {
+  color: var(--tb);
+  clip-path: inset(var(--edge) -10vw -100vh -10vw);
+}
+.hero__title {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  position: relative;
+}
+.hero__h1,
+.hero__ghost {
+  margin: 0 0 0 -0.035em;
+  font-family: var(--f-cond);
+  font-weight: 900;
+  font-size: var(--t-mega);
+  line-height: 0.82;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+.hero__h1 {
+  position: relative;
+}
+.hero__line {
+  display: block;
+}
+.hero__ghost {
+  position: absolute;
+  inset: 0 auto auto 0;
+  opacity: 0;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.hero__ghost:first-child {
+  color: var(--vermilion);
+}
+.hero__ghost:nth-child(2) {
+  color: var(--r-blue);
+}
+/* With the stage live the copy waits for its intro. First visit: the h1 still paints under the
+   press (early LCP); repeat visits skip the press, so it waits hidden too. */
+html.stage-live.no-loader .hero__h1,
+html.stage-live [data-hero-rest] {
+  visibility: hidden;
+}
+.hero__word {
+  white-space: nowrap;
+}
+.hero__sub {
+  grid-column: 10 / span 3;
+  grid-row: 1;
+  align-self: end;
+  margin: 0 0 0.4rem;
+  max-width: 34ch;
+  font-size: var(--t-body);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.hero__star {
+  position: absolute;
+  left: 62%;
+  top: 36%;
+  width: 34px;
+  height: 34px;
+}
+@media (max-width: 767px) {
+  .hero {
+    min-height: 600px;
+  }
+  .hero__scrim {
+    height: 78%;
+  }
+  .hero__copy {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 18px;
+    padding-bottom: 22px;
+  }
+  .hero__title,
+  .hero__sub {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .hero__h1,
+  .hero__ghost {
+    font-size: clamp(4.25rem, 24vw, 7rem);
+  }
+}
