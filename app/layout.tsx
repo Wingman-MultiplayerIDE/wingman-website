@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Analytics } from '@vercel/analytics/next';
 import { RouteReset } from '@/components/RouteReset';
 import { HeaderBehaviour } from '@/components/HeaderBehaviour';
 import { Header } from '@/components/Header';
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <HeaderBehaviour />
         <Footer />
         <StringTuneRoot />
+        <Analytics />
       </body>
     </html>
   );
